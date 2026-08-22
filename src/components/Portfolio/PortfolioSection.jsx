@@ -118,6 +118,7 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
       {editing && (
         <HoldingForm
           initial={editing === "new" ? null : editing}
+          existingHoldings={holdings}
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />

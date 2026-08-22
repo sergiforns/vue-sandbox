@@ -1,39 +1,59 @@
 const API_BASE = "https://api.coingecko.com/api/v3";
 
 // Mapeo fijo de los símbolos más comunes. Evita una llamada a /search
-// para el caso habitual.
-const KNOWN_IDS = {
-  BTC: "bitcoin",
-  ETH: "ethereum",
-  SOL: "solana",
-  ADA: "cardano",
-  XRP: "ripple",
-  DOGE: "dogecoin",
-  DOT: "polkadot",
-  LTC: "litecoin",
-  BNB: "binancecoin",
-  MATIC: "matic-network",
-  POL: "polygon-ecosystem-token",
-  AVAX: "avalanche-2",
-  LINK: "chainlink",
-  USDT: "tether",
-  USDC: "usd-coin",
-  TRX: "tron",
-  ATOM: "cosmos",
-  XLM: "stellar",
-  ALGO: "algorand",
-  NEAR: "near",
-  ARB: "arbitrum",
-  OP: "optimism",
-  SHIB: "shiba-inu",
-  UNI: "uniswap",
-  ETC: "ethereum-classic",
-  XMR: "monero",
-};
+// para el caso habitual y alimenta el autocompletado sin red.
+const KNOWN_COINS = [
+  { symbol: "BTC", id: "bitcoin", name: "Bitcoin" },
+  { symbol: "ETH", id: "ethereum", name: "Ethereum" },
+  { symbol: "SOL", id: "solana", name: "Solana" },
+  { symbol: "ADA", id: "cardano", name: "Cardano" },
+  { symbol: "XRP", id: "ripple", name: "XRP" },
+  { symbol: "DOGE", id: "dogecoin", name: "Dogecoin" },
+  { symbol: "DOT", id: "polkadot", name: "Polkadot" },
+  { symbol: "LTC", id: "litecoin", name: "Litecoin" },
+  { symbol: "BNB", id: "binancecoin", name: "BNB" },
+  { symbol: "MATIC", id: "matic-network", name: "Polygon (MATIC)" },
+  { symbol: "POL", id: "polygon-ecosystem-token", name: "Polygon (POL)" },
+  { symbol: "AVAX", id: "avalanche-2", name: "Avalanche" },
+  { symbol: "LINK", id: "chainlink", name: "Chainlink" },
+  { symbol: "USDT", id: "tether", name: "Tether" },
+  { symbol: "USDC", id: "usd-coin", name: "USD Coin" },
+  { symbol: "TRX", id: "tron", name: "Tron" },
+  { symbol: "ATOM", id: "cosmos", name: "Cosmos" },
+  { symbol: "XLM", id: "stellar", name: "Stellar" },
+  { symbol: "ALGO", id: "algorand", name: "Algorand" },
+  { symbol: "NEAR", id: "near", name: "NEAR Protocol" },
+  { symbol: "ARB", id: "arbitrum", name: "Arbitrum" },
+  { symbol: "OP", id: "optimism", name: "Optimism" },
+  { symbol: "SHIB", id: "shiba-inu", name: "Shiba Inu" },
+  { symbol: "UNI", id: "uniswap", name: "Uniswap" },
+  { symbol: "ETC", id: "ethereum-classic", name: "Ethereum Classic" },
+  { symbol: "XMR", id: "monero", name: "Monero" },
+];
 
 // Caché en memoria de símbolo -> id de CoinGecko, vive mientras dure
 // la sesión del navegador (no hace falta persistirla en disco).
-const idCache = new Map(Object.entries(KNOWN_IDS));
+const idCache = new Map(KNOWN_COINS.map((c) => [c.symbol, c.id]));
+
+export function getKnownCoins() {
+  return KNOWN_COINS;
+}
+
+// Autocompletado del símbolo: sugerencias en vivo de CoinGecko /search
+// (mismo endpoint que resolveId, así que también alimenta esa caché).
+export async function searchCoins(query) {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const res = await fetch(`${API_BASE}/search?query=${encodeURIComponent(q)}`);
+  if (!res.ok) throw new Error(`CoinGecko /search -> ${res.status}`);
+  const data = await res.json();
+  const coins = (data.coins ?? [])
+    .filter((c) => c.symbol)
+    .slice(0, 8)
+    .map((c) => ({ symbol: c.symbol.toUpperCase(), id: c.id, name: c.name }));
+  for (const c of coins) idCache.set(c.symbol, c.id);
+  return coins;
+}
 
 async function resolveId(symbol) {
   const key = symbol.trim().toUpperCase();

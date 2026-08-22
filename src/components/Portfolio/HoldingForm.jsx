@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Modal from "../ui/Modal.jsx";
 import { Field, TextInput, Select } from "../ui/Field.jsx";
 import { generateId } from "../../lib/id.js";
+import { getKnownCoins, searchCoins } from "../../lib/coingecko.js";
 
 const emptyForm = {
   type: "fund",
@@ -12,6 +13,21 @@ const emptyForm = {
   manualPrice: "",
   since: "",
 };
+
+// Sin API fiable gratuita para fondos indexados (ver README): la lista
+// es solo un punto de partida para el autocompletado, no datos en vivo.
+const FUND_SUGGESTIONS = [
+  "MSCI World",
+  "S&P 500",
+  "Nasdaq 100",
+  "FTSE All-World",
+  "Euro Stoxx 50",
+  "Vanguard FTSE All-World UCITS ETF",
+  "iShares Core MSCI World UCITS ETF",
+  "Vanguard S&P 500 UCITS ETF",
+  "SPDR S&P 500 UCITS ETF",
+  "Vanguard Total World Stock",
+];
 
 function validate(form) {
   const errors = {};
@@ -39,7 +55,7 @@ function validate(form) {
   return errors;
 }
 
-export default function HoldingForm({ initial, onSave, onClose }) {
+export default function HoldingForm({ initial, existingHoldings = [], onSave, onClose }) {
   const [form, setForm] = useState(() =>
     initial
       ? {
@@ -55,9 +71,45 @@ export default function HoldingForm({ initial, onSave, onClose }) {
   );
   const [errors, setErrors] = useState({});
   const [submitFailed, setSubmitFailed] = useState(false);
+  const [cryptoResults, setCryptoResults] = useState([]);
+
+  const fundSuggestions = useMemo(() => {
+    const usedNames = existingHoldings.filter((h) => h.type === "fund").map((h) => h.name);
+    return [...new Set([...FUND_SUGGESTIONS, ...usedNames])];
+  }, [existingHoldings]);
+
+  const cryptoSuggestions = useMemo(() => {
+    const bysymbol = new Map(getKnownCoins().map((c) => [c.symbol, c]));
+    for (const c of cryptoResults) bysymbol.set(c.symbol, c);
+    return [...bysymbol.values()];
+  }, [cryptoResults]);
+
+  // Autocompletado del símbolo de cripto: busca en CoinGecko con
+  // debounce mientras el usuario escribe (mínimo 2 caracteres).
+  useEffect(() => {
+    if (form.type !== "crypto" || form.symbol.trim().length < 2) {
+      setCryptoResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchCoins(form.symbol)
+        .then(setCryptoResults)
+        .catch((err) => console.warn("Autocompletado de cripto falló:", err));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [form.type, form.symbol]);
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  function updateSymbol(value) {
+    const upper = value.toUpperCase();
+    setForm((f) => {
+      const match = cryptoSuggestions.find((c) => c.symbol === upper);
+      const shouldFillName = match && !f.name.trim();
+      return { ...f, symbol: upper, name: shouldFillName ? match.name : f.name };
+    });
   }
 
   function handleSubmit() {
@@ -119,7 +171,15 @@ export default function HoldingForm({ initial, onSave, onClose }) {
           onChange={(e) => update("name", e.target.value)}
           placeholder="Ej. MSCI World, Bitcoin"
           error={errors.name}
+          list={form.type === "fund" ? "fund-name-suggestions" : undefined}
         />
+        {form.type === "fund" && (
+          <datalist id="fund-name-suggestions">
+            {fundSuggestions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+        )}
       </Field>
 
       <Field
@@ -128,10 +188,20 @@ export default function HoldingForm({ initial, onSave, onClose }) {
       >
         <TextInput
           value={form.symbol}
-          onChange={(e) => update("symbol", e.target.value.toUpperCase())}
+          onChange={(e) => updateSymbol(e.target.value)}
           placeholder="Ej. BTC"
           error={errors.symbol}
+          list={form.type === "crypto" ? "crypto-symbol-suggestions" : undefined}
         />
+        {form.type === "crypto" && (
+          <datalist id="crypto-symbol-suggestions">
+            {cryptoSuggestions.map((c) => (
+              <option key={c.symbol} value={c.symbol}>
+                {c.name}
+              </option>
+            ))}
+          </datalist>
+        )}
       </Field>
 
       <Field label="Unidades" error={errors.units}>
