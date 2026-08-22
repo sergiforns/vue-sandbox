@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bot } from "lucide-react";
+import { Bot, LayoutDashboard, Wallet } from "lucide-react";
 import { loadDocument, saveDocument } from "./lib/storage.js";
 import { createEmptyDocument, SECTIONS } from "./lib/schema.js";
 import { fetchCryptoPrices } from "./lib/coingecko.js";
 import { summarizePortfolio } from "./lib/portfolio.js";
 
 import Ticker from "./components/Portfolio/Ticker.jsx";
+import PortfolioSummary from "./components/Portfolio/PortfolioSummary.jsx";
 import PortfolioSection from "./components/Portfolio/PortfolioSection.jsx";
 import RemindersSection from "./components/Reminders/RemindersSection.jsx";
 import ImportantDatesSection from "./components/ImportantDates/ImportantDatesSection.jsx";
@@ -17,10 +18,16 @@ import ImportExportPanel from "./components/ImportExport/ImportExportPanel.jsx";
 const PRICE_REFRESH_MS = 60_000;
 const SAVE_DEBOUNCE_MS = 500;
 
+const NAV_ITEMS = [
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "investments", label: "Inversiones", icon: Wallet },
+];
+
 export default function App() {
   const [doc, setDoc] = useState(null);
   const [livePrices, setLivePrices] = useState({});
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [view, setView] = useState("dashboard");
   const saveTimer = useRef(null);
   const isFirstLoad = useRef(true);
 
@@ -95,16 +102,73 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-900/60">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-4">
-          <Bot className="text-amber-500" size={22} />
-          <h1 className="text-lg font-semibold">Agente Personal</h1>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+          <div className="flex items-center gap-2">
+            <Bot className="text-amber-500" size={22} />
+            <h1 className="text-lg font-semibold">Agente Personal</h1>
+          </div>
+          <nav className="flex items-center gap-1 rounded-lg bg-slate-950/60 p-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setView(item.id)}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                    active ? "bg-amber-500 text-slate-950" : "text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  <Icon size={14} /> {item.label}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
       <Ticker rows={rows} />
 
-      <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-2">
-        <div className="lg:col-span-2">
+      {view === "dashboard" && (
+        <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-2">
+          <div className="lg:col-span-2">
+            <PortfolioSummary
+              holdings={doc.holdings}
+              livePrices={livePrices}
+              onOpenInvestments={() => setView("investments")}
+            />
+          </div>
+
+          <RemindersSection
+            reminders={doc.reminders}
+            onAdd={(r) => patch("reminders", (list) => [...list, r])}
+            onUpdate={(r) => patch("reminders", (list) => list.map((x) => (x.id === r.id ? r : x)))}
+            onDelete={(id) => patch("reminders", (list) => list.filter((x) => x.id !== id))}
+          />
+
+          <ImportantDatesSection
+            importantDates={doc.importantDates}
+            onAdd={(d) => patch("importantDates", (list) => [...list, d])}
+            onDelete={(id) => patch("importantDates", (list) => list.filter((x) => x.id !== id))}
+          />
+
+          <EmailsSection importantEmails={doc.importantEmails} />
+
+          <CalendarSection calendarEvents={doc.calendarEvents} />
+
+          <div className="lg:col-span-2">
+            <GoogleSyncPanel onSynced={() => loadDocument().then(setDoc)} />
+          </div>
+
+          <div className="lg:col-span-2">
+            <ImportExportPanel doc={doc} onImport={handleImport} />
+          </div>
+        </main>
+      )}
+
+      {view === "investments" && (
+        <main className="mx-auto max-w-6xl px-4 py-6">
           <PortfolioSection
             holdings={doc.holdings}
             livePrices={livePrices}
@@ -114,33 +178,8 @@ export default function App() {
             onUpdate={(h) => patch("holdings", (list) => list.map((x) => (x.id === h.id ? h : x)))}
             onDelete={(id) => patch("holdings", (list) => list.filter((x) => x.id !== id))}
           />
-        </div>
-
-        <RemindersSection
-          reminders={doc.reminders}
-          onAdd={(r) => patch("reminders", (list) => [...list, r])}
-          onUpdate={(r) => patch("reminders", (list) => list.map((x) => (x.id === r.id ? r : x)))}
-          onDelete={(id) => patch("reminders", (list) => list.filter((x) => x.id !== id))}
-        />
-
-        <ImportantDatesSection
-          importantDates={doc.importantDates}
-          onAdd={(d) => patch("importantDates", (list) => [...list, d])}
-          onDelete={(id) => patch("importantDates", (list) => list.filter((x) => x.id !== id))}
-        />
-
-        <EmailsSection importantEmails={doc.importantEmails} />
-
-        <CalendarSection calendarEvents={doc.calendarEvents} />
-
-        <div className="lg:col-span-2">
-          <GoogleSyncPanel onSynced={() => loadDocument().then(setDoc)} />
-        </div>
-
-        <div className="lg:col-span-2">
-          <ImportExportPanel doc={doc} onImport={handleImport} />
-        </div>
-      </main>
+        </main>
+      )}
     </div>
   );
 }

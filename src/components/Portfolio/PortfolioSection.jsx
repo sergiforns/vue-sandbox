@@ -4,7 +4,7 @@ import Section from "../ui/Section.jsx";
 import Modal from "../ui/Modal.jsx";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import HoldingForm from "./HoldingForm.jsx";
-import PortfolioDonut from "./PortfolioDonut.jsx";
+import PortfolioChart from "./PortfolioChart.jsx";
 import { summarizePortfolio, formatCurrency, formatPercent } from "../../lib/portfolio.js";
 
 export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate, onDelete, onRefreshPrices, isRefreshing }) {
@@ -24,7 +24,7 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
   return (
     <Section
       icon={Wallet}
-      title="Portafolio"
+      title="Inversiones"
       action={
         <div className="flex items-center gap-2">
           <button
@@ -64,7 +64,7 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
         </div>
       </div>
 
-      <PortfolioDonut rows={rows} />
+      <PortfolioChart rows={rows} />
 
       <div className="mt-4 divide-y divide-slate-800">
         {rows.length === 0 && (
