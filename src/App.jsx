@@ -1,0 +1,141 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Bot } from "lucide-react";
+import { loadDocument, saveDocument } from "./lib/storage.js";
+import { createEmptyDocument, SECTIONS } from "./lib/schema.js";
+import { fetchCryptoPrices } from "./lib/coingecko.js";
+import { summarizePortfolio } from "./lib/portfolio.js";
+
+import Ticker from "./components/Portfolio/Ticker.jsx";
+import PortfolioSection from "./components/Portfolio/PortfolioSection.jsx";
+import RemindersSection from "./components/Reminders/RemindersSection.jsx";
+import ImportantDatesSection from "./components/ImportantDates/ImportantDatesSection.jsx";
+import EmailsSection from "./components/Emails/EmailsSection.jsx";
+import CalendarSection from "./components/Calendar/CalendarSection.jsx";
+import ImportExportPanel from "./components/ImportExport/ImportExportPanel.jsx";
+
+const PRICE_REFRESH_MS = 60_000;
+const SAVE_DEBOUNCE_MS = 500;
+
+export default function App() {
+  const [doc, setDoc] = useState(null);
+  const [livePrices, setLivePrices] = useState({});
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const saveTimer = useRef(null);
+  const isFirstLoad = useRef(true);
+
+  useEffect(() => {
+    loadDocument().then((d) => setDoc(d));
+  }, []);
+
+  // Guarda en disco con debounce cada vez que cambia el documento
+  // (salvo la propia carga inicial).
+  useEffect(() => {
+    if (!doc) return;
+    if (isFirstLoad.current) {
+      isFirstLoad.current = false;
+      return;
+    }
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveDocument(doc).catch((err) => console.error("No se pudo guardar agent-state.json:", err));
+    }, SAVE_DEBOUNCE_MS);
+    return () => clearTimeout(saveTimer.current);
+  }, [doc]);
+
+  const refreshPrices = useCallback(async () => {
+    if (!doc) return;
+    const cryptoSymbols = doc.holdings.filter((h) => h.type === "crypto" && h.symbol).map((h) => h.symbol);
+    if (cryptoSymbols.length === 0) return;
+    setIsRefreshing(true);
+    try {
+      const prices = await fetchCryptoPrices(cryptoSymbols);
+      setLivePrices(prices);
+    } catch (err) {
+      console.error("No se pudieron actualizar los precios de CoinGecko:", err);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [doc]);
+
+  useEffect(() => {
+    if (!doc) return;
+    refreshPrices();
+    const interval = setInterval(refreshPrices, PRICE_REFRESH_MS);
+    return () => clearInterval(interval);
+    // Solo re-arma el intervalo cuando cambia el conjunto de símbolos, no en cada tick de guardado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.holdings.map((h) => h.symbol).join(",")]);
+
+  function patch(section, updater) {
+    setDoc((d) => ({ ...d, [section]: updater(d[section]) }));
+  }
+
+  function handleImport(sectionPatch, mode) {
+    setDoc((d) => {
+      const next = { ...d };
+      for (const section of SECTIONS) {
+        if (!(section in sectionPatch)) continue;
+        next[section] = mode === "replace" ? sectionPatch[section] : [...d[section], ...sectionPatch[section]];
+      }
+      return next;
+    });
+  }
+
+  if (!doc) {
+    return (
+      <div className="flex h-screen items-center justify-center text-slate-500">
+        Cargando agent-state.json...
+      </div>
+    );
+  }
+
+  const { rows } = summarizePortfolio(doc.holdings, livePrices);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="border-b border-slate-800 bg-slate-900/60">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-4">
+          <Bot className="text-amber-500" size={22} />
+          <h1 className="text-lg font-semibold">Agente Personal</h1>
+        </div>
+      </header>
+
+      <Ticker rows={rows} />
+
+      <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-2">
+        <div className="lg:col-span-2">
+          <PortfolioSection
+            holdings={doc.holdings}
+            livePrices={livePrices}
+            isRefreshing={isRefreshing}
+            onRefreshPrices={refreshPrices}
+            onAdd={(h) => patch("holdings", (list) => [...list, h])}
+            onUpdate={(h) => patch("holdings", (list) => list.map((x) => (x.id === h.id ? h : x)))}
+            onDelete={(id) => patch("holdings", (list) => list.filter((x) => x.id !== id))}
+          />
+        </div>
+
+        <RemindersSection
+          reminders={doc.reminders}
+          onAdd={(r) => patch("reminders", (list) => [...list, r])}
+          onUpdate={(r) => patch("reminders", (list) => list.map((x) => (x.id === r.id ? r : x)))}
+          onDelete={(id) => patch("reminders", (list) => list.filter((x) => x.id !== id))}
+        />
+
+        <ImportantDatesSection
+          importantDates={doc.importantDates}
+          onAdd={(d) => patch("importantDates", (list) => [...list, d])}
+          onDelete={(id) => patch("importantDates", (list) => list.filter((x) => x.id !== id))}
+        />
+
+        <EmailsSection importantEmails={doc.importantEmails} />
+
+        <CalendarSection calendarEvents={doc.calendarEvents} />
+
+        <div className="lg:col-span-2">
+          <ImportExportPanel doc={doc} onImport={handleImport} />
+        </div>
+      </main>
+    </div>
+  );
+}
