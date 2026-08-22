@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Bell, Plus, Trash2, Check } from "lucide-react";
 import Section from "../ui/Section.jsx";
+import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import { TextInput } from "../ui/Field.jsx";
 import { generateId } from "../../lib/id.js";
 import { formatDate } from "../../lib/dates.js";
@@ -8,6 +9,7 @@ import { formatDate } from "../../lib/dates.js";
 export default function RemindersSection({ reminders, onAdd, onUpdate, onDelete }) {
   const [content, setContent] = useState("");
   const [dueAt, setDueAt] = useState("");
+  const [deleting, setDeleting] = useState(null); // reminder | null
 
   function handleAdd() {
     if (!content.trim()) return;
@@ -72,7 +74,7 @@ export default function RemindersSection({ reminders, onAdd, onUpdate, onDelete 
             </div>
             <button
               type="button"
-              onClick={() => onDelete(r.id)}
+              onClick={() => setDeleting(r)}
               className="rounded-lg p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-400"
               aria-label="Eliminar"
             >
@@ -81,6 +83,20 @@ export default function RemindersSection({ reminders, onAdd, onUpdate, onDelete 
           </div>
         ))}
       </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Eliminar recordatorio"
+          message={`¿Seguro que quieres eliminar "${deleting.content}"? No se puede deshacer.`}
+          confirmLabel="Eliminar"
+          danger
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            onDelete(deleting.id);
+            setDeleting(null);
+          }}
+        />
+      )}
     </Section>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Wallet, Plus, Pencil, Trash2, RefreshCw } from "lucide-react";
 import Section from "../ui/Section.jsx";
 import Modal from "../ui/Modal.jsx";
+import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import HoldingForm from "./HoldingForm.jsx";
 import PortfolioDonut from "./PortfolioDonut.jsx";
 import { summarizePortfolio, formatCurrency, formatPercent } from "../../lib/portfolio.js";
@@ -9,6 +10,7 @@ import { summarizePortfolio, formatCurrency, formatPercent } from "../../lib/por
 export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate, onDelete, onRefreshPrices, isRefreshing }) {
   const [editing, setEditing] = useState(null); // null | "new" | holding
   const [viewingScreenshot, setViewingScreenshot] = useState(null); // holding | null
+  const [deleting, setDeleting] = useState(null); // holding | null
   const { rows, totalValue, totalGain, totalGainPct } = summarizePortfolio(holdings, livePrices);
 
   function handleSave(holding) {
@@ -115,7 +117,7 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDelete(r.id)}
+                  onClick={() => setDeleting(r)}
                   className="rounded-lg p-1.5 text-slate-400 hover:bg-red-900/40 hover:text-red-400"
                   aria-label="Eliminar"
                 >
@@ -144,6 +146,20 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
             className="w-full rounded-lg"
           />
         </Modal>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="Eliminar posición"
+          message={`¿Seguro que quieres eliminar "${deleting.name}" del portafolio? No se puede deshacer.`}
+          confirmLabel="Eliminar"
+          danger
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            onDelete(deleting.id);
+            setDeleting(null);
+          }}
+        />
       )}
     </Section>
   );

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { FileJson, Copy, Check, Upload } from "lucide-react";
 import Section from "../ui/Section.jsx";
+import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import { TextArea } from "../ui/Field.jsx";
 import { SECTIONS, SCHEMA_VERSION } from "../../lib/schema.js";
 import { generateId } from "../../lib/id.js";
@@ -18,6 +19,7 @@ export default function ImportExportPanel({ doc, onImport }) {
   const [importText, setImportText] = useState("");
   const [mode, setMode] = useState("merge"); // "merge" | "replace"
   const [result, setResult] = useState(null); // { imported: {}, errors: [] }
+  const [pendingReplace, setPendingReplace] = useState(null); // { patch, imported, errors } | null
 
   const exportText = JSON.stringify(doc, null, 2);
 
@@ -31,18 +33,18 @@ export default function ImportExportPanel({ doc, onImport }) {
     }
   }
 
-  function handleImport() {
+  function parseImport() {
     let parsed;
     try {
       parsed = JSON.parse(importText);
     } catch (err) {
       setResult({ imported: {}, errors: [`JSON inválido: ${err.message}`] });
-      return;
+      return null;
     }
 
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       setResult({ imported: {}, errors: ["El JSON debe ser un objeto (documento completo o parcial)"] });
-      return;
+      return null;
     }
 
     const errors = [];
@@ -71,10 +73,34 @@ export default function ImportExportPanel({ doc, onImport }) {
       );
     }
 
-    if (Object.keys(patch).length > 0) {
-      onImport(patch, mode);
+    return { patch, imported, errors };
+  }
+
+  function handleImport() {
+    const parsedResult = parseImport();
+    if (!parsedResult) return;
+    const { patch, imported, errors } = parsedResult;
+
+    if (Object.keys(patch).length === 0) {
+      setResult({ imported, errors });
+      return;
     }
+
+    // "Reemplazar" sustituye secciones enteras: pide confirmación antes de
+    // aplicar, es la única operación de este panel que puede tirar datos.
+    if (mode === "replace") {
+      setPendingReplace({ patch, imported, errors });
+      return;
+    }
+
+    onImport(patch, mode);
     setResult({ imported, errors });
+  }
+
+  function confirmReplace() {
+    onImport(pendingReplace.patch, "replace");
+    setResult({ imported: pendingReplace.imported, errors: pendingReplace.errors });
+    setPendingReplace(null);
   }
 
   return (
@@ -148,6 +174,19 @@ export default function ImportExportPanel({ doc, onImport }) {
           )}
         </div>
       </div>
+
+      {pendingReplace && (
+        <ConfirmDialog
+          title="Reemplazar datos"
+          message={`Vas a sustituir por completo: ${Object.keys(pendingReplace.patch)
+            .map((s) => `${SECTION_LABELS[s]} (${pendingReplace.imported[s]})`)
+            .join(", ")}. Todo lo que tuvieras antes en esas secciones se pierde. No se puede deshacer.`}
+          confirmLabel="Reemplazar"
+          danger
+          onCancel={() => setPendingReplace(null)}
+          onConfirm={confirmReplace}
+        />
+      )}
     </Section>
   );
 }

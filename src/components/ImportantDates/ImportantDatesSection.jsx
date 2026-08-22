@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { CalendarClock, Plus, Trash2 } from "lucide-react";
 import Section from "../ui/Section.jsx";
 import Modal from "../ui/Modal.jsx";
+import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import { Field, TextInput, Select, TextArea } from "../ui/Field.jsx";
 import { generateId } from "../../lib/id.js";
 import { nextOccurrence, daysUntil, sortByNextOccurrence, formatDate } from "../../lib/dates.js";
@@ -12,6 +13,7 @@ export default function ImportantDatesSection({ importantDates, onAdd, onDelete 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState(null); // date | null
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -76,7 +78,7 @@ export default function ImportantDatesSection({ importantDates, onAdd, onDelete 
               </div>
               <button
                 type="button"
-                onClick={() => onDelete(d.id)}
+                onClick={() => setDeleting(d)}
                 className="rounded-lg p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-400"
                 aria-label="Eliminar"
               >
@@ -86,6 +88,20 @@ export default function ImportantDatesSection({ importantDates, onAdd, onDelete 
           );
         })}
       </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Eliminar fecha importante"
+          message={`¿Seguro que quieres eliminar "${deleting.label}"? No se puede deshacer.`}
+          confirmLabel="Eliminar"
+          danger
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            onDelete(deleting.id);
+            setDeleting(null);
+          }}
+        />
+      )}
 
       {open && (
         <Modal
