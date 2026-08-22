@@ -57,6 +57,51 @@ Sin la tabla o sin esas variables, `/api/state` en Vercel devuelve error
 comporta como si no hubiera nada guardado — el `localStorage`/
 `window.storage` sigue sin usarse en ningún caso.
 
+## Sincronizar con Google (opcional, solo en Vercel)
+
+Excepción explícita a "nada de integración en vivo con Gmail/Calendar" del
+planteamiento original — se activó a petición expresa después de valorar
+el coste (OAuth propio, credenciales de Google, una tabla nueva). Es
+**solo lectura** (`gmail.readonly`, `calendar.readonly`) y **manual**: no
+sincroniza sola, hace falta pulsar "Sincronizar ahora" en el dashboard, y
+cada sincronización *reemplaza* por completo "Correos importantes" y
+"Agenda" con lo último de tu cuenta (es un espejo puntual, no un
+histórico). Solo funciona en el deploy de Vercel; en local sigue siendo
+solo lectura manual/JSON como antes.
+
+Para activarlo:
+
+1. **Google Cloud Console** (5 min, tienes que hacerlo tú — no puedo crear
+   estas credenciales por ti):
+   - Crea o elige un proyecto en [console.cloud.google.com](https://console.cloud.google.com).
+   - **APIs y servicios → Pantalla de consentimiento OAuth**: tipo "Externa",
+     estado "Pruebas" (Testing), añádete a ti mismo como usuario de prueba.
+     Ámbitos: `.../auth/gmail.readonly` y `.../auth/calendar.readonly`.
+   - **APIs y servicios → Credenciales → Crear credenciales → ID de cliente
+     de OAuth**, tipo "Aplicación web". En "URIs de redirección
+     autorizados" añade exactamente:
+     `https://agente-personal-dashboard-chi.vercel.app/api/auth/google/callback`
+     (o el dominio de producción real de tu proyecto en Vercel).
+   - Habilita las APIs "Gmail API" y "Google Calendar API" para el proyecto.
+   - Copia el **Client ID** y el **Client Secret**.
+
+2. En el proyecto de Vercel, añade estas variables de entorno:
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `GOOGLE_REDIRECT_URI` = la misma URL exacta que registraste arriba
+     (si la omites, se calcula sola a partir del dominio de la petición,
+     pero fijarla evita sorpresas si el proyecto tiene varios dominios).
+
+3. La tabla `google_tokens` en Supabase ya existe (fila única con el
+   `refresh_token`, misma política de acceso que `agent_state`).
+
+4. Redeploy. En el dashboard, sección "Sincronizar con Google" → "Conectar
+   con Google" → inicias sesión y aceptas los permisos una vez.
+
+Sin conectar, la sección solo muestra el botón de conexión y el resto de
+la app sigue funcionando igual (correos/agenda vacíos o con lo que hayas
+metido a mano).
+
 ## Esquema de datos (documento único versionado)
 
 Todo el estado vive en un solo documento, `schemaVersion: 3`:
@@ -114,9 +159,11 @@ Nunca uno sin los otros.
   inversión, guardado como data URI dentro del propio holding (máx. 4 MB).
   Es solo de apoyo visual — nadie lo lee automáticamente, sigues rellenando
   el resto de campos a mano.
-- **Correos y agenda son de solo lectura**: no hay integración en vivo con
-  Gmail/Google Calendar (requeriría OAuth y backend propio). Se alimentan a
-  mano o pegando JSON en el panel de Importar/Exportar.
+- **Correos y agenda**: de solo lectura siempre. Se alimentan a mano,
+  pegando JSON en Importar/Exportar, o —si conectas Google (ver
+  arriba)— con el botón "Sincronizar ahora", que trae lo último de Gmail
+  y Calendar bajo demanda. En ningún caso hay sincronización automática
+  en segundo plano.
 - **Importar/Exportar** acepta el documento completo o solo alguna de las 5
   secciones. Modo "Añadir" concatena con lo existente; modo "Reemplazar"
   sustituye esa sección entera.
@@ -125,11 +172,11 @@ Nunca uno sin los otros.
 
 ## Lo que deliberadamente NO incluye
 
-- Ninguna base de datos ni servicio externo nuevo (solo CoinGecko, público
-  y sin key).
 - Ningún consejo o recomendación de inversión automatizada: solo
   monitorización y datos.
-- Ninguna integración en vivo con Gmail/Google Calendar dentro del
-  frontend.
+- Ninguna sincronización automática en segundo plano con Google (el sync
+  es manual, bajo demanda) ni acceso de escritura a Gmail/Calendar (solo
+  lectura).
 - Nada de `localStorage`/`window.storage` como almacén principal: el
-  estado vive en `data/agent-state.json` en disco.
+  estado vive en `data/agent-state.json` en disco (local) o en Supabase
+  (Vercel).

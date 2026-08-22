@@ -11,6 +11,7 @@ import RemindersSection from "./components/Reminders/RemindersSection.jsx";
 import ImportantDatesSection from "./components/ImportantDates/ImportantDatesSection.jsx";
 import EmailsSection from "./components/Emails/EmailsSection.jsx";
 import CalendarSection from "./components/Calendar/CalendarSection.jsx";
+import GoogleSyncPanel from "./components/GoogleSync/GoogleSyncPanel.jsx";
 import ImportExportPanel from "./components/ImportExport/ImportExportPanel.jsx";
 
 const PRICE_REFRESH_MS = 60_000;
@@ -131,6 +132,10 @@ export default function App() {
         <EmailsSection importantEmails={doc.importantEmails} />
 
         <CalendarSection calendarEvents={doc.calendarEvents} />
+
+        <div className="lg:col-span-2">
+          <GoogleSyncPanel onSynced={() => loadDocument().then(setDoc)} />
+        </div>
 
         <div className="lg:col-span-2">
           <ImportExportPanel doc={doc} onImport={handleImport} />
