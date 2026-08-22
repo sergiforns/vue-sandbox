@@ -80,8 +80,8 @@ Para activarlo:
    - **APIs y servicios → Credenciales → Crear credenciales → ID de cliente
      de OAuth**, tipo "Aplicación web". En "URIs de redirección
      autorizados" añade exactamente:
-     `https://agente-personal-dashboard-chi.vercel.app/api/auth/google/callback`
-     (o el dominio de producción real de tu proyecto en Vercel).
+     `https://agente-personal-dashboard-claude-personal-assistant.vercel.app/api/auth/google/callback`
+     (el dominio de producción real del proyecto en Vercel).
    - Habilita las APIs "Gmail API" y "Google Calendar API" para el proyecto.
    - Copia el **Client ID** y el **Client Secret**.
 
