@@ -1,8 +1,9 @@
 # Agente Personal — Dashboard
 
 Dashboard personal (portafolio, recordatorios, fechas importantes, correos y
-agenda) con persistencia en un fichero JSON real en disco. Sin servicios de
-terceros más allá de la API pública de CoinGecko para precios de cripto.
+agenda) con persistencia real del documento de estado. Sin servicios de
+terceros más allá de la API pública de CoinGecko para precios de cripto y,
+si despliegas en Vercel, Vercel Blob para guardar el documento (ver abajo).
 
 ## Arrancar en local
 
@@ -13,14 +14,33 @@ npm run dev
 
 Abre `http://localhost:5173`. No hace falta backend aparte: `vite.config.js`
 añade un middleware de desarrollo que expone `GET/POST /api/state` y
-lee/escribe directamente `data/agent-state.json`. Esa API solo existe en
-`npm run dev` (no en `npm run build`), porque esto es una herramienta
-personal para uso local, no una app desplegable con backend propio.
+lee/escribe directamente `data/agent-state.json` en disco.
 
 `data/agent-state.json` está en `.gitignore` (son tus datos reales: saldos,
 recordatorios, etc.). El repo trae `data/agent-state.example.json` como
 referencia de la forma del documento; el fichero real se crea solo la
 primera vez que guardas algo desde la UI.
+
+## Persistencia en Vercel (opcional)
+
+El middleware de `vite.config.js` es solo de desarrollo — un build estático
+de Vercel no tiene ese servidor ni filesystem persistente entre peticiones.
+Para que la app también guarde datos cuando la despliegas ahí, `api/state.js`
+implementa el mismo contrato (`GET/POST /api/state`) usando **Vercel Blob**
+en vez de disco.
+
+Esto es un servicio nuevo (aunque de la propia Vercel, no un tercero
+aparte) — solo hace falta si quieres persistencia en el deploy, no para usar
+la app en local. Para activarlo:
+
+1. En el proyecto de Vercel: **Storage → Create Database → Blob**, y
+   conéctalo al proyecto (esto define automáticamente la variable de entorno
+   `BLOB_READ_WRITE_TOKEN`).
+2. Redeploy.
+
+Sin ese paso, `/api/state` en Vercel devuelve error y la app se comporta
+como si no hubiera nada guardado (documento vacío en cada carga) — el
+`localStorage`/`window.storage` sigue sin usarse en ningún caso.
 
 ## Esquema de datos (documento único versionado)
 
