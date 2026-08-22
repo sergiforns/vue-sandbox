@@ -26,21 +26,35 @@ primera vez que guardas algo desde la UI.
 El middleware de `vite.config.js` es solo de desarrollo — un build estático
 de Vercel no tiene ese servidor ni filesystem persistente entre peticiones.
 Para que la app también guarde datos cuando la despliegas ahí, `api/state.js`
-implementa el mismo contrato (`GET/POST /api/state`) usando **Vercel Blob**
-en vez de disco.
+implementa el mismo contrato (`GET/POST /api/state`) usando el **Supabase ya
+conectado al proyecto de Vercel** (excepción explícita a "nada de Supabase"
+del planteamiento original: no es un servicio nuevo, es el que ya estaba
+conectado desde la versión anterior).
 
-Esto es un servicio nuevo (aunque de la propia Vercel, no un tercero
-aparte) — solo hace falta si quieres persistencia en el deploy, no para usar
-la app en local. Para activarlo:
+Solo hace falta para persistencia en el deploy, no para usar la app en
+local. Para activarlo:
 
-1. En el proyecto de Vercel: **Storage → Create Database → Blob**, y
-   conéctalo al proyecto (esto define automáticamente la variable de entorno
-   `BLOB_READ_WRITE_TOKEN`).
-2. Redeploy.
+1. En el SQL editor de Supabase, crea la tabla:
 
-Sin ese paso, `/api/state` en Vercel devuelve error y la app se comporta
-como si no hubiera nada guardado (documento vacío en cada carga) — el
-`localStorage`/`window.storage` sigue sin usarse en ningún caso.
+   ```sql
+   create table if not exists agent_state (
+     id text primary key default 'default',
+     data jsonb not null,
+     updated_at timestamptz not null default now()
+   );
+   ```
+
+2. Confirma que el proyecto de Vercel tiene estas variables de entorno (las
+   pone la integración Supabase↔Vercel automáticamente si está bien
+   conectada): `SUPABASE_URL` (o `NEXT_PUBLIC_SUPABASE_URL`) y
+   `SUPABASE_SERVICE_ROLE_KEY` (o `SUPABASE_ANON_KEY` /
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+3. Redeploy.
+
+Sin la tabla o sin esas variables, `/api/state` en Vercel devuelve error
+(revisa los runtime logs del deployment para ver cuál falta) y la app se
+comporta como si no hubiera nada guardado — el `localStorage`/
+`window.storage` sigue sin usarse en ningún caso.
 
 ## Esquema de datos (documento único versionado)
 
