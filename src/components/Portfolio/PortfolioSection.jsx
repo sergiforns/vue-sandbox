@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { Wallet, Plus, Pencil, Trash2, RefreshCw } from "lucide-react";
 import Section from "../ui/Section.jsx";
+import Modal from "../ui/Modal.jsx";
 import HoldingForm from "./HoldingForm.jsx";
 import PortfolioDonut from "./PortfolioDonut.jsx";
 import { summarizePortfolio, formatCurrency, formatPercent } from "../../lib/portfolio.js";
 
 export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate, onDelete, onRefreshPrices, isRefreshing }) {
   const [editing, setEditing] = useState(null); // null | "new" | holding
+  const [viewingScreenshot, setViewingScreenshot] = useState(null); // holding | null
   const { rows, totalValue, totalGain, totalGainPct } = summarizePortfolio(holdings, livePrices);
 
   function handleSave(holding) {
@@ -69,8 +71,18 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
         {rows.map((r) => {
           const positive = r.gain >= 0;
           return (
-            <div key={r.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
+            <div key={r.id} className="flex items-center gap-3 py-3">
+              {r.screenshot && (
+                <button
+                  type="button"
+                  onClick={() => setViewingScreenshot(r)}
+                  className="shrink-0 overflow-hidden rounded-lg border border-slate-700"
+                  aria-label="Ver captura"
+                >
+                  <img src={r.screenshot} alt="" className="h-10 w-10 object-cover" />
+                </button>
+              )}
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium text-slate-100">{r.name}</span>
                   {r.symbol && (
@@ -122,6 +134,16 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
+      )}
+
+      {viewingScreenshot && (
+        <Modal title={`Captura — ${viewingScreenshot.name}`} onClose={() => setViewingScreenshot(null)}>
+          <img
+            src={viewingScreenshot.screenshot}
+            alt={`Captura de ${viewingScreenshot.name}`}
+            className="w-full rounded-lg"
+          />
+        </Modal>
       )}
     </Section>
   );

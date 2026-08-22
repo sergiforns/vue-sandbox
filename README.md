@@ -3,7 +3,8 @@
 Dashboard personal (portafolio, recordatorios, fechas importantes, correos y
 agenda) con persistencia real del documento de estado. Sin servicios de
 terceros más allá de la API pública de CoinGecko para precios de cripto y,
-si despliegas en Vercel, Vercel Blob para guardar el documento (ver abajo).
+si despliegas en Vercel, el Supabase ya conectado a ese proyecto para
+guardar el documento (ver abajo).
 
 ## Arrancar en local
 
@@ -58,14 +59,15 @@ comporta como si no hubiera nada guardado — el `localStorage`/
 
 ## Esquema de datos (documento único versionado)
 
-Todo el estado vive en un solo documento, `schemaVersion: 2`:
+Todo el estado vive en un solo documento, `schemaVersion: 3`:
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "holdings": [
     { "id": "...", "type": "fund|crypto", "name": "...", "symbol": "...",
-      "units": "...", "costBasis": "...", "manualPrice": "...", "since": "..." }
+      "units": "...", "costBasis": "...", "manualPrice": "...", "since": "...",
+      "screenshot": "data:image/...;base64,... | null" }
   ],
   "reminders": [
     { "id": "...", "content": "...", "dueAt": "...", "done": false, "createdAt": "..." }
@@ -108,6 +110,10 @@ Nunca uno sin los otros.
   cachean en memoria durante la sesión.
 - **`costBasis`** es el coste total invertido en esa posición (no por
   unidad). El valor de la posición es siempre `units * precio_por_unidad`.
+- **`screenshot`** (opcional) es un pantallazo de referencia de la app de
+  inversión, guardado como data URI dentro del propio holding (máx. 4 MB).
+  Es solo de apoyo visual — nadie lo lee automáticamente, sigues rellenando
+  el resto de campos a mano.
 - **Correos y agenda son de solo lectura**: no hay integración en vivo con
   Gmail/Google Calendar (requeriría OAuth y backend propio). Se alimentan a
   mano o pegando JSON en el panel de Importar/Exportar.

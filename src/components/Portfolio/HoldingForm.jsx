@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { ImagePlus, X } from "lucide-react";
 import Modal from "../ui/Modal.jsx";
 import { Field, TextInput, Select } from "../ui/Field.jsx";
 import { generateId } from "../../lib/id.js";
 import { getKnownCoins, searchCoins } from "../../lib/coingecko.js";
+
+// Límite generoso para un pantallazo de móvil, sin disparar el tamaño
+// del documento (se guarda como data URI dentro del propio holding).
+const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
 
 const emptyForm = {
   type: "fund",
@@ -72,6 +77,8 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
   const [errors, setErrors] = useState({});
   const [submitFailed, setSubmitFailed] = useState(false);
   const [cryptoResults, setCryptoResults] = useState([]);
+  const [screenshot, setScreenshot] = useState(initial?.screenshot ?? null);
+  const [screenshotError, setScreenshotError] = useState("");
 
   const fundSuggestions = useMemo(() => {
     const usedNames = existingHoldings.filter((h) => h.type === "fund").map((h) => h.name);
@@ -112,6 +119,25 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
     });
   }
 
+  function handleScreenshotChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setScreenshotError("El archivo debe ser una imagen");
+      return;
+    }
+    if (file.size > MAX_SCREENSHOT_BYTES) {
+      setScreenshotError("La imagen pesa demasiado (máx. 4 MB)");
+      return;
+    }
+    setScreenshotError("");
+    const reader = new FileReader();
+    reader.onload = () => setScreenshot(reader.result);
+    reader.onerror = () => setScreenshotError("No se pudo leer la imagen");
+    reader.readAsDataURL(file);
+  }
+
   function handleSubmit() {
     const validationErrors = validate(form);
     setErrors(validationErrors);
@@ -128,6 +154,7 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
       costBasis: form.costBasis,
       manualPrice: form.manualPrice,
       since: form.since,
+      screenshot,
     });
   }
 
@@ -246,6 +273,34 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
           onChange={(e) => update("since", e.target.value)}
           placeholder="2023"
         />
+      </Field>
+
+      <Field label="Captura de la app de inversión (opcional)" error={screenshotError}>
+        {screenshot ? (
+          <div className="flex items-center gap-3">
+            <img
+              src={screenshot}
+              alt="Captura de la posición"
+              className="h-20 w-20 rounded-lg border border-slate-700 object-cover"
+            />
+            <button
+              type="button"
+              onClick={() => setScreenshot(null)}
+              className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-red-400"
+            >
+              <X size={14} /> Quitar
+            </button>
+          </div>
+        ) : (
+          <label className="flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-700 px-3 py-2 text-xs text-slate-400 hover:border-amber-500 hover:text-amber-400">
+            <ImagePlus size={16} />
+            Adjuntar pantallazo
+            <input type="file" accept="image/*" onChange={handleScreenshotChange} className="hidden" />
+          </label>
+        )}
+        <p className="mt-1 text-[11px] text-slate-500">
+          Solo de referencia visual — no se lee automáticamente, sigue rellenando los campos a mano.
+        </p>
       </Field>
     </Modal>
   );
