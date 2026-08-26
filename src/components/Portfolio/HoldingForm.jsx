@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, X, Plus, Trash2 } from "lucide-react";
 import Modal from "../ui/Modal.jsx";
 import { Field, TextInput, Select } from "../ui/Field.jsx";
 import { generateId } from "../../lib/id.js";
@@ -11,15 +11,8 @@ import { fundPriceKey } from "../../lib/portfolio.js";
 // del documento (se guarda como data URI dentro del propio holding).
 const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
 
-const emptyForm = {
-  type: "fund",
-  name: "",
-  symbol: "",
-  units: "",
-  costBasis: "",
-  manualPrice: "",
-  since: "",
-};
+const emptyForm = { type: "fund", name: "", symbol: "", manualPrice: "" };
+const emptyLot = () => ({ id: generateId(), date: "", note: "", units: "", costBasis: "" });
 
 // Punto de partida offline para el autocompletado de fondos cuando no
 // hay red o Yahoo Finance no responde: solo nombres de instrumentos
@@ -34,28 +27,32 @@ const FUND_SUGGESTIONS = [
   "Vanguard Total World Stock",
 ];
 
-function validate(form) {
+function validate(form, lots) {
   const errors = {};
   if (!form.name.trim()) errors.name = "El nombre es obligatorio";
 
-  const units = Number(form.units);
-  if (form.units === "" || Number.isNaN(units) || units <= 0) {
-    errors.units = "Las unidades son obligatorias y deben ser > 0";
-  }
-
   if (form.type === "crypto" && !form.symbol.trim()) {
     errors.symbol = "El símbolo es obligatorio para cripto";
-  }
-
-  if (form.costBasis !== "") {
-    const cb = Number(form.costBasis);
-    if (Number.isNaN(cb) || cb < 0) errors.costBasis = "Debe ser un número ≥ 0";
   }
 
   if (form.manualPrice !== "") {
     const mp = Number(form.manualPrice);
     if (Number.isNaN(mp) || mp < 0) errors.manualPrice = "Debe ser un número ≥ 0";
   }
+
+  let totalUnits = 0;
+  for (const lot of lots) {
+    if (lot.units !== "") {
+      const u = Number(lot.units);
+      if (Number.isNaN(u) || u < 0) errors.lots = "Las unidades de cada lote deben ser números ≥ 0";
+      else totalUnits += u;
+    }
+    if (lot.costBasis !== "") {
+      const cb = Number(lot.costBasis);
+      if (Number.isNaN(cb) || cb < 0) errors.lots = "El coste de cada lote debe ser un número ≥ 0";
+    }
+  }
+  if (totalUnits <= 0) errors.lots = errors.lots || "Añade al menos un lote con unidades > 0";
 
   return errors;
 }
@@ -67,12 +64,20 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
           type: initial.type,
           name: initial.name ?? "",
           symbol: initial.symbol ?? "",
-          units: initial.units ?? "",
-          costBasis: initial.costBasis ?? "",
           manualPrice: initial.manualPrice ?? "",
-          since: initial.since ?? "",
         }
       : emptyForm
+  );
+  const [lots, setLots] = useState(() =>
+    initial?.lots?.length
+      ? initial.lots.map((l) => ({
+          id: l.id ?? generateId(),
+          date: l.date ?? "",
+          note: l.note ?? "",
+          units: l.units ?? "",
+          costBasis: l.costBasis ?? "",
+        }))
+      : [emptyLot()]
   );
   const [errors, setErrors] = useState({});
   const [submitFailed, setSubmitFailed] = useState(false);
@@ -202,6 +207,18 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
     });
   }
 
+  function updateLot(id, field, value) {
+    setLots((ls) => ls.map((l) => (l.id === id ? { ...l, [field]: value } : l)));
+  }
+
+  function addLot() {
+    setLots((ls) => [...ls, emptyLot()]);
+  }
+
+  function removeLot(id) {
+    setLots((ls) => (ls.length > 1 ? ls.filter((l) => l.id !== id) : ls));
+  }
+
   function handleScreenshotChange(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -222,7 +239,7 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
   }
 
   function handleSubmit() {
-    const validationErrors = validate(form);
+    const validationErrors = validate(form, lots);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) {
       setSubmitFailed(true);
@@ -233,11 +250,10 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
       type: form.type,
       name: form.name.trim(),
       symbol: form.symbol.trim().toUpperCase(),
-      units: form.units,
-      costBasis: form.costBasis,
+      priceMode: form.type === "fund" ? "totalValue" : "perUnit",
       manualPrice: form.manualPrice,
-      since: form.since,
       screenshot,
+      lots: lots.map((l) => ({ id: l.id, date: l.date, note: l.note.trim(), units: l.units, costBasis: l.costBasis })),
     });
   }
 
@@ -329,30 +345,8 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
         )}
       </Field>
 
-      <Field label="Unidades" error={errors.units}>
-        <TextInput
-          type="number"
-          step="any"
-          value={form.units}
-          onChange={(e) => update("units", e.target.value)}
-          placeholder={form.type === "fund" ? "1 (convención: usa manualPrice como valor total)" : "0.00"}
-          error={errors.units}
-        />
-      </Field>
-
-      <Field label="Coste invertido (total)" error={errors.costBasis}>
-        <TextInput
-          type="number"
-          step="any"
-          value={form.costBasis}
-          onChange={(e) => update("costBasis", e.target.value)}
-          placeholder="0.00"
-          error={errors.costBasis}
-        />
-      </Field>
-
       <Field
-        label={form.type === "crypto" ? "Precio manual (respaldo si falla la API)" : "Precio manual por unidad (respaldo si falla la API)"}
+        label={form.type === "crypto" ? "Precio manual por unidad (respaldo si falla la API)" : "Precio total manual (respaldo si falla la API)"}
         error={errors.manualPrice}
       >
         <TextInput
@@ -364,17 +358,70 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
           error={errors.manualPrice}
         />
         <p className="mt-1 text-[11px] text-slate-500">
-          Se precarga solo si el símbolo/ticker se reconoce y hay conexión con la API de precios. Sigue siendo editable.
+          {form.type === "fund"
+            ? "Valor total actual de la posición (sin API fiable de participaciones reales de fondos)."
+            : "Se precarga solo si el símbolo se reconoce y hay conexión con la API de precios. Sigue siendo editable."}
         </p>
       </Field>
 
-      <Field label="Desde (año o fecha de compra)">
-        <TextInput
-          value={form.since}
-          onChange={(e) => update("since", e.target.value)}
-          placeholder="2023"
-        />
-      </Field>
+      <div className="mb-3">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-xs font-medium text-slate-400">Lotes de compra</span>
+          <button
+            type="button"
+            onClick={addLot}
+            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300 hover:bg-slate-700"
+          >
+            <Plus size={12} /> Añadir lote
+          </button>
+        </div>
+        {errors.lots && <p className="mb-2 text-xs text-red-400">{errors.lots}</p>}
+        <div className="space-y-2">
+          {lots.map((lot) => (
+            <div key={lot.id} className="rounded-lg border border-slate-800 p-2">
+              <div className="grid grid-cols-2 gap-2">
+                <TextInput
+                  type="number"
+                  step="any"
+                  value={lot.units}
+                  onChange={(e) => updateLot(lot.id, "units", e.target.value)}
+                  placeholder="Unidades"
+                />
+                <TextInput
+                  type="number"
+                  step="any"
+                  value={lot.costBasis}
+                  onChange={(e) => updateLot(lot.id, "costBasis", e.target.value)}
+                  placeholder="Coste de este lote"
+                />
+                <TextInput
+                  value={lot.date}
+                  onChange={(e) => updateLot(lot.id, "date", e.target.value)}
+                  placeholder="Fecha (opcional)"
+                />
+                <TextInput
+                  value={lot.note}
+                  onChange={(e) => updateLot(lot.id, "note", e.target.value)}
+                  placeholder="Nota (opcional)"
+                />
+              </div>
+              {lots.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeLot(lot.id)}
+                  className="mt-1 flex items-center gap-1 text-xs text-slate-500 hover:text-red-400"
+                >
+                  <Trash2 size={12} /> Quitar lote
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-slate-500">
+          Cada lote es una compra independiente (unidades + coste). Para fondos, si no conoces las participaciones
+          reales usa un único lote con unidades = 1 y deja el coste en el precio total de arriba.
+        </p>
+      </div>
 
       <Field label="Captura de la app de inversión (opcional)" error={screenshotError}>
         {screenshot ? (

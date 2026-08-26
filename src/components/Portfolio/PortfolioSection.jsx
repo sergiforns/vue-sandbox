@@ -119,7 +119,8 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
                             )}
                           </div>
                           <div className="text-xs text-slate-500">
-                            {r.units} uds · desde {r.since || "—"}
+                            {r.units} uds ·{" "}
+                            {r.lots?.length > 1 ? `${r.lots.length} lotes` : r.lots?.[0]?.date || "—"}
                           </div>
                         </div>
                         <div className="flex items-center gap-3">

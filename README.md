@@ -137,11 +137,14 @@ Todo el estado vive en un solo documento, `schemaVersion: 5`:
 
 ```json
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "holdings": [
     { "id": "...", "type": "fund|crypto", "name": "...",
       "symbol": "... (ticker Yahoo con sufijo de bolsa para fondos, ej. VWCE.DE)",
-      "units": "...", "costBasis": "...", "manualPrice": "...", "since": "...",
+      "priceMode": "totalValue|perUnit", "manualPrice": "...",
+      "lots": [
+        { "id": "...", "date": "...", "note": "...", "units": "...", "costBasis": "..." }
+      ],
       "screenshot": "data:image/...;base64,... | null" }
   ],
   "reminders": [
@@ -190,8 +193,20 @@ Nunca uno sin los otros.
   respaldo y la UI lo marca con la etiqueta "manual". Símbolos no incluidos
   en el mapeo fijo (`src/lib/coingecko.js`) se resuelven vía `/search` y se
   cachean en memoria durante la sesión.
-- **`costBasis`** es el coste total invertido en esa posición (no por
-  unidad). El valor de la posición es siempre `units * precio_por_unidad`.
+- **`lots`** son los lotes de compra de una posición (una o varias
+  compras independientes, cada una con sus propias `units`/`costBasis`/
+  `date`/`note`). Las unidades y el coste totales de la posición son la
+  suma de todos sus lotes. Un holding sin `lots` (formato plano
+  anterior, con `units`/`costBasis` a nivel de holding) se migra solo al
+  cargarlo, envolviéndolo en un único lote — ver `normalizeDocument()`
+  en `src/lib/schema.js`.
+- **`priceMode`** decide cómo se usa el precio (en vivo o `manualPrice`):
+  `"perUnit"` (cripto) lo multiplica por las unidades totales del
+  holding; `"totalValue"` (fondos, por la falta de API fiable de
+  participaciones reales) lo trata ya como el valor total de la
+  posición, sin multiplicar — es la convención `units = 1, manualPrice =
+  valor total` formalizada como campo explícito. Se deriva del `type`
+  del holding, no es elegible a mano en el formulario.
 - **`screenshot`** (opcional) es un pantallazo de referencia de la app de
   inversión, guardado como data URI dentro del propio holding (máx. 4 MB).
   Es solo de apoyo visual — nadie lo lee automáticamente, sigues rellenando

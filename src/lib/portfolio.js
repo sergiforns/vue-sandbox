@@ -7,38 +7,68 @@ export function fundPriceKey(holding) {
   return `FUND:${(holding.symbol || "").trim().toUpperCase()}`;
 }
 
-// Deriva el precio por unidad, si viene de la API en vivo o del
-// respaldo manual, y calcula valor/ganancia de una posición.
-export function valuateHolding(holding, livePrices) {
-  const units = Number(holding.units) || 0;
-  const costBasis = Number(holding.costBasis) || 0;
-  const manualPrice = Number(holding.manualPrice) || 0;
+// Suma las unidades y el coste invertido de todos los lotes de compra
+// de una posición. "costBasis" vacío en un lote cuenta como 0 (lotes
+// migrados sin coste original registrado).
+function sumLots(holding) {
+  const lots = Array.isArray(holding.lots) ? holding.lots : [];
+  let totalUnits = 0;
+  let totalCostBasis = 0;
+  for (const lot of lots) {
+    totalUnits += Number(lot.units) || 0;
+    totalCostBasis += Number(lot.costBasis) || 0;
+  }
+  return { totalUnits, totalCostBasis };
+}
 
-  let pricePerUnit = manualPrice;
-  let isManual = true;
+// Deriva el precio, si viene de la API en vivo o del respaldo manual,
+// y calcula valor/ganancia de una posición. "priceMode" decide cómo se
+// interpreta ese precio:
+// - "perUnit" (cripto): precio por unidad; el valor es unidades * precio.
+// - "totalValue" (fondos, sin API fiable de participaciones reales):
+//   el precio YA es el valor total de la posición, no se multiplica
+//   por unidades — es la convención "units=1, precio=valor total" del
+//   README, formalizada como campo explícito.
+export function valuateHolding(holding, livePrices) {
+  const { totalUnits, totalCostBasis } = sumLots(holding);
+  const manualPrice = Number(holding.manualPrice) || 0;
+  const priceMode = holding.priceMode === "totalValue" ? "totalValue" : "perUnit";
+
+  let livePricePerUnit = null;
   let priceChange24h = null;
 
   if (holding.type === "crypto") {
     const live = livePrices?.[holding.symbol?.toUpperCase()];
     if (live && typeof live.eur === "number") {
-      pricePerUnit = live.eur;
-      isManual = false;
+      livePricePerUnit = live.eur;
       priceChange24h = live.eur24hChange ?? null;
     }
   } else if (holding.type === "fund" && holding.symbol) {
     const live = livePrices?.[fundPriceKey(holding)];
     if (live && typeof live.eur === "number") {
-      pricePerUnit = live.eur;
-      isManual = false;
+      livePricePerUnit = live.eur;
       priceChange24h = live.eur24hChange ?? null;
     }
   }
 
-  const value = units * pricePerUnit;
-  const gain = value - costBasis;
-  const gainPct = costBasis > 0 ? (gain / costBasis) * 100 : null;
+  let value;
+  let pricePerUnit;
+  let isManual;
+  if (priceMode === "totalValue") {
+    isManual = livePricePerUnit == null;
+    value = isManual ? manualPrice : livePricePerUnit;
+    pricePerUnit = totalUnits > 0 ? value / totalUnits : value;
+  } else {
+    isManual = livePricePerUnit == null;
+    pricePerUnit = isManual ? manualPrice : livePricePerUnit;
+    value = totalUnits * pricePerUnit;
+  }
+  if (isManual) priceChange24h = null;
 
-  return { pricePerUnit, isManual, priceChange24h, value, gain, gainPct };
+  const gain = value - totalCostBasis;
+  const gainPct = totalCostBasis > 0 ? (gain / totalCostBasis) * 100 : null;
+
+  return { units: totalUnits, costBasis: totalCostBasis, pricePerUnit, isManual, priceChange24h, value, gain, gainPct };
 }
 
 export function summarizePortfolio(holdings, livePrices) {
@@ -47,7 +77,7 @@ export function summarizePortfolio(holdings, livePrices) {
   const rows = holdings.map((h) => {
     const v = valuateHolding(h, livePrices);
     totalValue += v.value;
-    totalCost += Number(h.costBasis) || 0;
+    totalCost += v.costBasis;
     return { ...h, ...v };
   });
   const totalGain = totalValue - totalCost;
