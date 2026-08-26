@@ -112,7 +112,7 @@ export default function PortfolioSection({ holdings, livePrices, onAdd, onUpdate
                                 {r.symbol}
                               </span>
                             )}
-                            {r.type === "crypto" && r.isManual && (
+                            {r.isManual && (
                               <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">
                                 manual
                               </span>

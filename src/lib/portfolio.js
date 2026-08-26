@@ -1,3 +1,13 @@
+// Clave de búsqueda en livePrices para un fondo/ETF: símbolo + bolsa
+// (MIC), porque un mismo ticker puede cotizar en varias bolsas con
+// precios distintos. Compartida entre valuateHolding y lib/funds.js
+// para que ambos calculen la misma clave.
+export function fundPriceKey(holding) {
+  const symbol = (holding.symbol || "").trim().toUpperCase();
+  const exchange = (holding.exchange || "").trim().toUpperCase();
+  return `${symbol}:${exchange}`;
+}
+
 // Deriva el precio por unidad, si viene de la API en vivo o del
 // respaldo manual, y calcula valor/ganancia de una posición.
 export function valuateHolding(holding, livePrices) {
@@ -11,6 +21,13 @@ export function valuateHolding(holding, livePrices) {
 
   if (holding.type === "crypto") {
     const live = livePrices?.[holding.symbol?.toUpperCase()];
+    if (live && typeof live.eur === "number") {
+      pricePerUnit = live.eur;
+      isManual = false;
+      priceChange24h = live.eur24hChange ?? null;
+    }
+  } else if (holding.type === "fund" && holding.symbol) {
+    const live = livePrices?.[fundPriceKey(holding)];
     if (live && typeof live.eur === "number") {
       pricePerUnit = live.eur;
       isManual = false;

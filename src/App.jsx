@@ -3,6 +3,7 @@ import { Bot, LayoutDashboard, Wallet } from "lucide-react";
 import { loadDocument, saveDocument } from "./lib/storage.js";
 import { createEmptyDocument, SECTIONS } from "./lib/schema.js";
 import { fetchCryptoPrices } from "./lib/coingecko.js";
+import { fetchFundPrices } from "./lib/funds.js";
 import { summarizePortfolio } from "./lib/portfolio.js";
 import { generateId } from "./lib/id.js";
 
@@ -54,13 +55,17 @@ export default function App() {
   const refreshPrices = useCallback(async () => {
     if (!doc) return;
     const cryptoSymbols = doc.holdings.filter((h) => h.type === "crypto" && h.symbol).map((h) => h.symbol);
-    if (cryptoSymbols.length === 0) return;
+    const fundHoldings = doc.holdings.filter((h) => h.type === "fund" && h.symbol);
+    if (cryptoSymbols.length === 0 && fundHoldings.length === 0) return;
     setIsRefreshing(true);
     try {
-      const prices = await fetchCryptoPrices(cryptoSymbols);
-      setLivePrices(prices);
+      const [cryptoPrices, fundPrices] = await Promise.all([
+        cryptoSymbols.length > 0 ? fetchCryptoPrices(cryptoSymbols) : Promise.resolve({}),
+        fundHoldings.length > 0 ? fetchFundPrices(fundHoldings) : Promise.resolve({}),
+      ]);
+      setLivePrices({ ...cryptoPrices, ...fundPrices });
     } catch (err) {
-      console.error("No se pudieron actualizar los precios de CoinGecko:", err);
+      console.error("No se pudieron actualizar los precios en vivo:", err);
     } finally {
       setIsRefreshing(false);
     }
@@ -71,9 +76,9 @@ export default function App() {
     refreshPrices();
     const interval = setInterval(refreshPrices, PRICE_REFRESH_MS);
     return () => clearInterval(interval);
-    // Solo re-arma el intervalo cuando cambia el conjunto de símbolos, no en cada tick de guardado.
+    // Solo re-arma el intervalo cuando cambia el conjunto de símbolos/bolsas, no en cada tick de guardado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc?.holdings.map((h) => h.symbol).join(",")]);
+  }, [doc?.holdings.map((h) => `${h.symbol}:${h.exchange || ""}`).join(",")]);
 
   function patch(section, updater) {
     setDoc((d) => ({ ...d, [section]: updater(d[section]) }));

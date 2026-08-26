@@ -3,7 +3,8 @@ import { ImagePlus, X } from "lucide-react";
 import Modal from "../ui/Modal.jsx";
 import { Field, TextInput, Select } from "../ui/Field.jsx";
 import { generateId } from "../../lib/id.js";
-import { getKnownCoins, searchCoins } from "../../lib/coingecko.js";
+import { getKnownCoins, searchCoins, fetchCryptoPrices } from "../../lib/coingecko.js";
+import { searchFunds, fetchFundPrices } from "../../lib/funds.js";
 
 // Límite generoso para un pantallazo de móvil, sin disparar el tamaño
 // del documento (se guarda como data URI dentro del propio holding).
@@ -13,20 +14,18 @@ const emptyForm = {
   type: "fund",
   name: "",
   symbol: "",
+  exchange: "",
   units: "",
   costBasis: "",
   manualPrice: "",
   since: "",
 };
 
-// Sin API fiable gratuita para fondos indexados (ver README): la lista
-// es solo un punto de partida para el autocompletado, no datos en vivo.
+// Punto de partida offline para el autocompletado de fondos cuando no
+// hay red o no hay TWELVE_DATA_API_KEY configurada: solo nombres de
+// instrumentos reales (no índices genéricos, que no tienen ticker
+// propio). El ticker/bolsa reales llegan de la búsqueda en vivo.
 const FUND_SUGGESTIONS = [
-  "MSCI World",
-  "S&P 500",
-  "Nasdaq 100",
-  "FTSE All-World",
-  "Euro Stoxx 50",
   "Vanguard FTSE All-World UCITS ETF",
   "iShares Core MSCI World UCITS ETF",
   "Vanguard S&P 500 UCITS ETF",
@@ -67,6 +66,7 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
           type: initial.type,
           name: initial.name ?? "",
           symbol: initial.symbol ?? "",
+          exchange: initial.exchange ?? "",
           units: initial.units ?? "",
           costBasis: initial.costBasis ?? "",
           manualPrice: initial.manualPrice ?? "",
@@ -77,19 +77,29 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
   const [errors, setErrors] = useState({});
   const [submitFailed, setSubmitFailed] = useState(false);
   const [cryptoResults, setCryptoResults] = useState([]);
+  const [fundResults, setFundResults] = useState([]);
   const [screenshot, setScreenshot] = useState(initial?.screenshot ?? null);
   const [screenshotError, setScreenshotError] = useState("");
-
-  const fundSuggestions = useMemo(() => {
-    const usedNames = existingHoldings.filter((h) => h.type === "fund").map((h) => h.name);
-    return [...new Set([...FUND_SUGGESTIONS, ...usedNames])];
-  }, [existingHoldings]);
 
   const cryptoSuggestions = useMemo(() => {
     const bysymbol = new Map(getKnownCoins().map((c) => [c.symbol, c]));
     for (const c of cryptoResults) bysymbol.set(c.symbol, c);
     return [...bysymbol.values()];
   }, [cryptoResults]);
+
+  // Fondos ya usados antes (con su ticker/bolsa reales si se
+  // guardaron) + sugerencias estáticas + resultados en vivo de Twelve
+  // Data, todo indexado por nombre para que autocompletar el nombre
+  // también rellene el ticker/bolsa cuando se conocen.
+  const fundSuggestions = useMemo(() => {
+    const byName = new Map();
+    for (const name of FUND_SUGGESTIONS) byName.set(name, { name });
+    for (const h of existingHoldings) {
+      if (h.type === "fund") byName.set(h.name, { name: h.name, symbol: h.symbol, exchange: h.exchange });
+    }
+    for (const r of fundResults) byName.set(r.name, r);
+    return [...byName.values()];
+  }, [existingHoldings, fundResults]);
 
   // Autocompletado del símbolo de cripto: busca en CoinGecko con
   // debounce mientras el usuario escribe (mínimo 2 caracteres).
@@ -106,6 +116,71 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
     return () => clearTimeout(timer);
   }, [form.type, form.symbol]);
 
+  // Autocompletado del nombre de fondo: busca en Twelve Data con
+  // debounce (mínimo 2 caracteres). Sin API key configurada devuelve
+  // lista vacía y el campo sigue funcionando con las sugerencias
+  // estáticas/ya usadas.
+  useEffect(() => {
+    if (form.type !== "fund" || form.name.trim().length < 2) {
+      setFundResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchFunds(form.name)
+        .then(setFundResults)
+        .catch((err) => console.warn("Autocompletado de fondos falló:", err));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [form.type, form.name]);
+
+  // Precio manual de respaldo: en cuanto el símbolo (cripto) o el
+  // ticker+bolsa (fondo) coinciden con un instrumento real, se
+  // precarga el precio actual como valor por defecto — el usuario
+  // sigue pudiendo editarlo, y si ya escribió algo no se sobrescribe.
+  useEffect(() => {
+    if (form.manualPrice !== "") return;
+    if (form.type === "crypto") {
+      const upper = form.symbol.trim().toUpperCase();
+      if (!cryptoSuggestions.some((c) => c.symbol === upper)) return;
+      let cancelled = false;
+      const timer = setTimeout(() => {
+        fetchCryptoPrices([upper])
+          .then((prices) => {
+            if (cancelled) return;
+            const p = prices[upper];
+            if (p && typeof p.eur === "number") {
+              setForm((f) => (f.manualPrice === "" ? { ...f, manualPrice: String(p.eur.toFixed(4)) } : f));
+            }
+          })
+          .catch(() => {});
+      }, 400);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+    if (form.type === "fund" && form.symbol.trim()) {
+      let cancelled = false;
+      const timer = setTimeout(() => {
+        fetchFundPrices([{ type: "fund", symbol: form.symbol, exchange: form.exchange }])
+          .then((prices) => {
+            if (cancelled) return;
+            const key = `${form.symbol.trim().toUpperCase()}:${form.exchange.trim().toUpperCase()}`;
+            const p = prices[key];
+            if (p && typeof p.eur === "number") {
+              setForm((f) => (f.manualPrice === "" ? { ...f, manualPrice: String(p.eur.toFixed(2)) } : f));
+            }
+          })
+          .catch(() => {});
+      }, 400);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.type, form.symbol, form.exchange, cryptoSuggestions]);
+
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
   }
@@ -116,6 +191,28 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
       const match = cryptoSuggestions.find((c) => c.symbol === upper);
       const shouldFillName = match && !f.name.trim();
       return { ...f, symbol: upper, name: shouldFillName ? match.name : f.name };
+    });
+  }
+
+  function updateFundName(value) {
+    setForm((f) => {
+      const match = fundSuggestions.find((s) => s.name === value);
+      const shouldFillSymbol = match?.symbol && !f.symbol.trim();
+      return {
+        ...f,
+        name: value,
+        symbol: shouldFillSymbol ? match.symbol : f.symbol,
+        exchange: shouldFillSymbol ? match.exchange || f.exchange : f.exchange,
+      };
+    });
+  }
+
+  function updateFundSymbol(value) {
+    const upper = value.toUpperCase();
+    setForm((f) => {
+      const match = fundSuggestions.find((s) => s.symbol === upper);
+      const shouldFillExchange = match?.exchange && !f.exchange.trim();
+      return { ...f, symbol: upper, exchange: shouldFillExchange ? match.exchange : f.exchange };
     });
   }
 
@@ -150,6 +247,7 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
       type: form.type,
       name: form.name.trim(),
       symbol: form.symbol.trim().toUpperCase(),
+      exchange: form.exchange.trim().toUpperCase(),
       units: form.units,
       costBasis: form.costBasis,
       manualPrice: form.manualPrice,
@@ -195,32 +293,32 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
       <Field label="Nombre" error={errors.name}>
         <TextInput
           value={form.name}
-          onChange={(e) => update("name", e.target.value)}
+          onChange={(e) => (form.type === "fund" ? updateFundName(e.target.value) : update("name", e.target.value))}
           placeholder="Ej. MSCI World, Bitcoin"
           error={errors.name}
           list={form.type === "fund" ? "fund-name-suggestions" : undefined}
         />
         {form.type === "fund" && (
           <datalist id="fund-name-suggestions">
-            {fundSuggestions.map((n) => (
-              <option key={n} value={n} />
+            {fundSuggestions.map((s) => (
+              <option key={s.name} value={s.name} />
             ))}
           </datalist>
         )}
       </Field>
 
       <Field
-        label={form.type === "crypto" ? "Símbolo (obligatorio)" : "Símbolo (opcional)"}
+        label={form.type === "crypto" ? "Símbolo (obligatorio)" : "Ticker (opcional, para precio en vivo)"}
         error={errors.symbol}
       >
         <TextInput
           value={form.symbol}
-          onChange={(e) => updateSymbol(e.target.value)}
-          placeholder="Ej. BTC"
+          onChange={(e) => (form.type === "crypto" ? updateSymbol(e.target.value) : updateFundSymbol(e.target.value))}
+          placeholder={form.type === "crypto" ? "Ej. BTC" : "Ej. VWCE"}
           error={errors.symbol}
-          list={form.type === "crypto" ? "crypto-symbol-suggestions" : undefined}
+          list={form.type === "crypto" ? "crypto-symbol-suggestions" : "fund-symbol-suggestions"}
         />
-        {form.type === "crypto" && (
+        {form.type === "crypto" ? (
           <datalist id="crypto-symbol-suggestions">
             {cryptoSuggestions.map((c) => (
               <option key={c.symbol} value={c.symbol}>
@@ -228,8 +326,31 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
               </option>
             ))}
           </datalist>
+        ) : (
+          <datalist id="fund-symbol-suggestions">
+            {fundSuggestions
+              .filter((s) => s.symbol)
+              .map((s) => (
+                <option key={s.symbol} value={s.symbol}>
+                  {s.name}
+                </option>
+              ))}
+          </datalist>
         )}
       </Field>
+
+      {form.type === "fund" && (
+        <Field label="Bolsa / MIC (opcional, para precio en vivo)">
+          <TextInput
+            value={form.exchange}
+            onChange={(e) => update("exchange", e.target.value.toUpperCase())}
+            placeholder="Ej. XETR"
+          />
+          <p className="mt-1 text-[11px] text-slate-500">
+            Solo hace falta si el ticker cotiza en varias bolsas. Se autocompleta al elegir una sugerencia.
+          </p>
+        </Field>
+      )}
 
       <Field label="Unidades" error={errors.units}>
         <TextInput
@@ -254,7 +375,7 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
       </Field>
 
       <Field
-        label={form.type === "crypto" ? "Precio manual (respaldo si falla la API)" : "Precio manual por unidad"}
+        label={form.type === "crypto" ? "Precio manual (respaldo si falla la API)" : "Precio manual por unidad (respaldo si falla la API)"}
         error={errors.manualPrice}
       >
         <TextInput
@@ -265,6 +386,9 @@ export default function HoldingForm({ initial, existingHoldings = [], onSave, on
           placeholder="0.00"
           error={errors.manualPrice}
         />
+        <p className="mt-1 text-[11px] text-slate-500">
+          Se precarga solo si el símbolo/ticker se reconoce y hay conexión con la API de precios. Sigue siendo editable.
+        </p>
       </Field>
 
       <Field label="Desde (año o fecha de compra)">

@@ -25,7 +25,7 @@ export default function Ticker({ rows }) {
                   {formatPercent(r.priceChange24h)}
                 </span>
               )}
-              {r.isManual && r.type === "crypto" && (
+              {r.isManual && (
                 <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">manual</span>
               )}
             </div>
