@@ -133,7 +133,7 @@ fondos siempre es manual.
 
 ## Esquema de datos (documento único versionado)
 
-Todo el estado vive en un solo documento, `schemaVersion: 5`:
+Todo el estado vive en un solo documento, `schemaVersion: 6`:
 
 ```json
 {
