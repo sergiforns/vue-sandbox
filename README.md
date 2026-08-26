@@ -2,10 +2,10 @@
 
 Dashboard personal (portafolio, recordatorios, fechas importantes, correos y
 agenda) con persistencia real del documento de estado. Servicios de
-terceros: la API pública de CoinGecko para precios de cripto (sin API key),
-Twelve Data para precios de fondos/ETFs (API key gratuita, ver abajo) y,
-si despliegas en Vercel, el Supabase ya conectado a ese proyecto para
-guardar el documento (ver abajo).
+terceros, todos sin cuenta ni API key: la API pública de CoinGecko para
+precios de cripto y la cotización pública de Yahoo Finance para precios de
+fondos/ETFs (ver abajo). Si despliegas en Vercel, además el Supabase ya
+conectado a ese proyecto para guardar el documento (ver abajo).
 
 La app tiene dos vistas: **Dashboard** (resumen del portafolio + gráfico
 general, recordatorios, fechas importantes, correos, agenda) e
@@ -108,45 +108,39 @@ Sin conectar, la sección solo muestra el botón de conexión y el resto de
 la app sigue funcionando igual (correos/agenda vacíos o con lo que hayas
 metido a mano).
 
-## Precios en vivo de fondos/ETFs con Twelve Data (opcional, solo en Vercel)
+## Precios en vivo de fondos/ETFs con Yahoo Finance (solo en Vercel)
 
 Excepción explícita a "sin API fiable gratuita para fondos" del
-planteamiento original — se activó a petición expresa. Autocompleta el
-nombre del fondo (busca en Twelve Data mientras escribes) y, si el
-resultado trae ticker, rellena también el ticker/bolsa (MIC) y precarga
-un precio manual de respaldo con la cotización actual. Con ticker y bolsa
-guardados, el precio se refresca en vivo igual que con cripto — si la
-consulta falla o el fondo no cotiza en EUR y no se puede convertir, cae al
-`manualPrice` y la UI lo marca "manual".
+planteamiento original — se activó a petición expresa. Usa la cotización
+pública de Yahoo Finance (`query1.finance.yahoo.com`), que no pide cuenta
+ni API key: nada que configurar. Autocompleta el nombre del fondo mientras
+escribes y, si el resultado trae ticker (con la bolsa como sufijo, ej.
+`VWCE.DE`), lo rellena y precarga un precio manual de respaldo con la
+cotización actual. Con el ticker guardado, el precio se refresca en vivo
+igual que con cripto — si la consulta falla o el fondo no cotiza en EUR y
+no se puede convertir, cae al `manualPrice` y la UI lo marca "manual".
 
-Para activarlo:
+**Aviso**: es un endpoint público no oficial/no documentado de Yahoo, no
+una API con contrato estable — puede cambiar de forma o bloquear
+peticiones sin aviso. Por eso todo el flujo (`api/funds/search.js`,
+`api/funds/quote.js`) está hecho para degradar sin romper nada: si Yahoo
+falla, el autocompletado devuelve lista vacía y el precio se queda en
+manual, exactamente como si la función no existiera.
 
-1. Crea una cuenta gratuita en [twelvedata.com](https://twelvedata.com/) y
-   copia tu API key (tienes que hacerlo tú — no puedo crear esta cuenta
-   por ti).
-2. En el proyecto de Vercel, añade la variable de entorno
-   `TWELVE_DATA_API_KEY`.
-3. Redeploy.
-
-Sin la variable configurada, el autocompletado de fondos devuelve lista
-vacía y el precio siempre queda manual — el resto de la app sigue
-funcionando igual. El plan gratuito tiene límite de peticiones por minuto
-y por día; con pocas posiciones no debería notarse.
-
-Un ETF puede cotizar en varias bolsas y divisas (USD, GBX...): el proxy en
-`api/funds/quote.js` convierte siempre a EUR usando el tipo de cambio de
-Twelve Data antes de guardar el precio.
+Solo funciona en el deploy de Vercel (los proxies `api/funds/*` evitan el
+bloqueo de CORS del navegador); en local (`npm run dev`) el precio de
+fondos siempre es manual.
 
 ## Esquema de datos (documento único versionado)
 
-Todo el estado vive en un solo documento, `schemaVersion: 4`:
+Todo el estado vive en un solo documento, `schemaVersion: 5`:
 
 ```json
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "holdings": [
-    { "id": "...", "type": "fund|crypto", "name": "...", "symbol": "...",
-      "exchange": "... (MIC, solo fondos, opcional)",
+    { "id": "...", "type": "fund|crypto", "name": "...",
+      "symbol": "... (ticker Yahoo con sufijo de bolsa para fondos, ej. VWCE.DE)",
       "units": "...", "costBasis": "...", "manualPrice": "...", "since": "...",
       "screenshot": "data:image/...;base64,... | null" }
   ],
@@ -184,14 +178,13 @@ Nunca uno sin los otros.
 - **Moneda**: toda la UI muestra euros (`Intl`/`toLocaleString` con
   `currency: "EUR"`). Los precios de cripto se piden a CoinGecko ya en
   EUR (`vs_currencies=eur`); los de fondos se convierten a EUR en el
-  proxy de Twelve Data si el instrumento cotiza en otra divisa. No hay
+  proxy de Yahoo Finance si el instrumento cotiza en otra divisa. No hay
   conversión de divisa en el cliente.
-- **Fondos indexados**: sin `symbol`/`exchange` guardados (o sin
-  `TWELVE_DATA_API_KEY` configurada, o si la consulta falla), el precio
-  es manual — si no conoces el número real de participaciones, usa
-  `units = 1` y `manualPrice = valor total actual` de la posición. Con
-  ticker y bolsa válidos y la API configurada, el precio se refresca en
-  vivo igual que cripto (ver sección de Twelve Data arriba).
+- **Fondos indexados**: sin `symbol` (ticker Yahoo) guardado, o si la
+  consulta a Yahoo Finance falla, el precio es manual — si no conoces el
+  número real de participaciones, usa `units = 1` y `manualPrice = valor
+  total actual` de la posición. Con un ticker válido, el precio se
+  refresca en vivo igual que cripto (ver sección de Yahoo Finance arriba).
 - **Cripto**: precio en vivo vía CoinGecko (`/simple/price`, sin API key).
   Si la API falla o el símbolo no se resuelve, se usa `manualPrice` como
   respaldo y la UI lo marca con la etiqueta "manual". Símbolos no incluidos

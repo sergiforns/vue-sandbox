@@ -2,7 +2,7 @@
 // renombrado o eliminado) hay que tocar a la vez: SCHEMA_VERSION,
 // createEmptyDocument(), las funciones de storage.js que la consumen,
 // y la UI que renderiza esa sección. Nunca uno sin los otros.
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const SECTIONS = [
   "holdings",

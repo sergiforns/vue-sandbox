@@ -1,11 +1,10 @@
-// Clave de búsqueda en livePrices para un fondo/ETF: símbolo + bolsa
-// (MIC), porque un mismo ticker puede cotizar en varias bolsas con
-// precios distintos. Compartida entre valuateHolding y lib/funds.js
-// para que ambos calculen la misma clave.
+// Clave de búsqueda en livePrices para un fondo/ETF. Prefijo "FUND:"
+// para no colisionar con el mismo símbolo si existiera también como
+// cripto. El ticker de Yahoo ya incluye la bolsa como sufijo (ej.
+// "VWCE.DE"), así que no hace falta nada más. Compartida entre
+// valuateHolding y lib/funds.js para que ambos calculen la misma clave.
 export function fundPriceKey(holding) {
-  const symbol = (holding.symbol || "").trim().toUpperCase();
-  const exchange = (holding.exchange || "").trim().toUpperCase();
-  return `${symbol}:${exchange}`;
+  return `FUND:${(holding.symbol || "").trim().toUpperCase()}`;
 }
 
 // Deriva el precio por unidad, si viene de la API en vivo o del

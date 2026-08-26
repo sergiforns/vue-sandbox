@@ -76,9 +76,9 @@ export default function App() {
     refreshPrices();
     const interval = setInterval(refreshPrices, PRICE_REFRESH_MS);
     return () => clearInterval(interval);
-    // Solo re-arma el intervalo cuando cambia el conjunto de símbolos/bolsas, no en cada tick de guardado.
+    // Solo re-arma el intervalo cuando cambia el conjunto de símbolos, no en cada tick de guardado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc?.holdings.map((h) => `${h.symbol}:${h.exchange || ""}`).join(",")]);
+  }, [doc?.holdings.map((h) => h.symbol).join(",")]);
 
   function patch(section, updater) {
     setDoc((d) => ({ ...d, [section]: updater(d[section]) }));
