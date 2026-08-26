@@ -11,10 +11,10 @@ export function valuateHolding(holding, livePrices) {
 
   if (holding.type === "crypto") {
     const live = livePrices?.[holding.symbol?.toUpperCase()];
-    if (live && typeof live.usd === "number") {
-      pricePerUnit = live.usd;
+    if (live && typeof live.eur === "number") {
+      pricePerUnit = live.eur;
       isManual = false;
-      priceChange24h = live.usd24hChange ?? null;
+      priceChange24h = live.eur24hChange ?? null;
     }
   }
 
@@ -41,7 +41,7 @@ export function summarizePortfolio(holdings, livePrices) {
 
 export function formatCurrency(n) {
   if (typeof n !== "number" || Number.isNaN(n)) return "—";
-  return n.toLocaleString("es-ES", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+  return n.toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 }
 
 export function formatPercent(n) {

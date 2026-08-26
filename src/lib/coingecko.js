@@ -69,7 +69,8 @@ async function resolveId(symbol) {
 }
 
 // Recibe una lista de símbolos (p.ej. ["BTC", "ETH"]) y devuelve un
-// mapa símbolo -> { usd, usd_24h_change } | null si falló la resolución.
+// mapa símbolo -> { eur, eur24hChange } | null si falló la resolución.
+// La UI trabaja siempre en euros (ver formatCurrency en portfolio.js).
 export async function fetchCryptoPrices(symbols) {
   const uniqueSymbols = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
   if (uniqueSymbols.length === 0) return {};
@@ -91,7 +92,7 @@ export async function fetchCryptoPrices(symbols) {
   for (const symbol of uniqueSymbols) result[symbol] = null;
   if (ids.length === 0) return result;
 
-  const url = `${API_BASE}/simple/price?ids=${ids.join(",")}&vs_currencies=usd&include_24hr_change=true`;
+  const url = `${API_BASE}/simple/price?ids=${ids.join(",")}&vs_currencies=eur&include_24hr_change=true`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`CoinGecko /simple/price -> ${res.status}`);
   const data = await res.json();
@@ -99,7 +100,7 @@ export async function fetchCryptoPrices(symbols) {
   for (const [id, symbol] of Object.entries(idToSymbol)) {
     const entry = data[id];
     if (entry) {
-      result[symbol] = { usd: entry.usd, usd24hChange: entry.usd_24h_change ?? 0 };
+      result[symbol] = { eur: entry.eur, eur24hChange: entry.eur_24h_change ?? 0 };
     }
   }
   return result;
