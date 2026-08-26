@@ -4,6 +4,7 @@ import { loadDocument, saveDocument } from "./lib/storage.js";
 import { createEmptyDocument, SECTIONS } from "./lib/schema.js";
 import { fetchCryptoPrices } from "./lib/coingecko.js";
 import { summarizePortfolio } from "./lib/portfolio.js";
+import { generateId } from "./lib/id.js";
 
 import Ticker from "./components/Portfolio/Ticker.jsx";
 import PortfolioSummary from "./components/Portfolio/PortfolioSummary.jsx";
@@ -153,7 +154,23 @@ export default function App() {
             onDelete={(id) => patch("importantDates", (list) => list.filter((x) => x.id !== id))}
           />
 
-          <EmailsSection importantEmails={doc.importantEmails} />
+          <EmailsSection
+            importantEmails={doc.importantEmails}
+            onDismiss={(id) => patch("importantEmails", (list) => list.filter((x) => x.id !== id))}
+            onSnooze={(email, dueAt) => {
+              patch("reminders", (list) => [
+                ...list,
+                {
+                  id: generateId(),
+                  content: `Correo: ${email.subject}`,
+                  dueAt: dueAt || null,
+                  done: false,
+                  createdAt: new Date().toISOString(),
+                },
+              ]);
+              patch("importantEmails", (list) => list.filter((x) => x.id !== email.id));
+            }}
+          />
 
           <CalendarSection calendarEvents={doc.calendarEvents} />
 
